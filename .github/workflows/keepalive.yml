@@ -1,0 +1,33 @@
+name: Keepalive
+
+# GitHub desactiva los workflows con `schedule` de un repo público tras 60 días sin commits
+# (estado `disabled_inactivity`). Así se apagaron el collector y el digest el 2026-11-20,
+# 60 días después del último push. Que los crons corran solos NO cuenta como actividad.
+#
+# Volver a habilitar un workflow por la API reinicia ese contador sin ensuciar el historial
+# con commits vacíos. Se hace con todos los workflows del repo, incluido este mismo, que
+# también es programado y caería por la misma regla.
+on:
+  schedule:
+    # Semanal: deja ~8 semanas de margen aunque GitHub descarte varias corridas seguidas.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rehabilitar todos los workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for id in $(gh api "repos/$REPO/actions/workflows" --paginate --jq '.workflows[].id'); do
+            gh api -X PUT "repos/$REPO/actions/workflows/$id/enable"
+            echo "habilitado: $id"
+          done
